@@ -1,5 +1,8 @@
-
+ï»¿
 #include "TestScene.h"
+
+#include "Player.h"
+#include "Block.h"
 
 #include "Engine/Model.h"
 #include "Engine/Camera.h"
@@ -7,258 +10,209 @@
 
 #include <cmath>
 
-// ƒ}ƒbƒvİ’è
 namespace
 {
     const float ROOM_LIMIT = 9.0f;
-
     const float PLAYER_SIZE = 0.5f;
     const float BLOCK_SIZE = 0.75f;
+    const float PI = 3.14159265f;
 
-    // •Ç‚Ì“à‘¤‚É“ü‚Á‚Ä‚µ‚Ü‚í‚È‚¢‚æ‚¤‚É”»’è
-    bool IsWallCollision(float x, float z, float objectSize)
+    // å£ã¨ã®è¡çªåˆ¤å®š
+    bool IsWallCollision(float x, float z, float size)
     {
-        if (x < -ROOM_LIMIT + objectSize ||
-            x > ROOM_LIMIT - objectSize ||
-            z < -ROOM_LIMIT + objectSize ||
-            z > ROOM_LIMIT - objectSize)
-        {
-            return true;
-        }
-
-        return false;
+        return
+            x < -ROOM_LIMIT + size ||
+            x > ROOM_LIMIT - size ||
+            z < -ROOM_LIMIT + size ||
+            z > ROOM_LIMIT - size;
     }
 }
 
-// ƒRƒ“ƒXƒgƒ‰ƒNƒ^
+// ã‚³ãƒ³ã‚¹ãƒˆãƒ©ã‚¯ã‚¿
 TestScene::TestScene(GameObject* parent)
     : GameObject(parent, "TestScene")
 {
 }
 
-// ‰Šú‰»
+// åˆæœŸåŒ–
 void TestScene::Initialize()
 {
-    // ƒ‚ƒfƒ‹“Ç‚İ‚İ
+    // ãƒ¢ãƒ‡ãƒ«èª­ã¿è¾¼ã¿
     floorHandle_ = Model::Load("floor.fbx");
     wallHandle_ = Model::Load("wall.fbx");
-    blockHandle_ = Model::Load("PlayerCube.fbx");
+    switchHandle_ = Model::Load("swich.fbx");
 
-    // ƒLƒƒƒ‰ƒNƒ^[‚ÌƒAƒjƒ[ƒVƒ‡ƒ“ƒ‚ƒfƒ‹
-    idleHandle_ = Model::Load("Idle.fbx");
-    walkingHandle_ = Model::Load("Walking.fbx");
-    pushHandle_ = Model::Load("Push.fbx");
+    // ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆç”Ÿæˆ
+    player_ = Instantiate<Player>(this);
+    block_ = Instantiate<Block>(this);
 
-    // ƒAƒjƒ[ƒVƒ‡ƒ“İ’è
-    if (idleHandle_ >= 0)
-        Model::SetAnimFrame(idleHandle_, 0, 60, 1.0f);
-
-    if (walkingHandle_ >= 0)
-        Model::SetAnimFrame(walkingHandle_, 0, 60, 1.0f);
-
-    if (pushHandle_ >= 0)
-        Model::SetAnimFrame(pushHandle_, 0, 60, 1.0f);
-
-    // °
+    // åºŠ
     floorTransform_.position_ = { 0, 0, 0 };
     floorTransform_.scale_ = { 2, 1, 2 };
 
-    // ƒvƒŒƒCƒ„[
-    playerTransform_.position_ = { -4, 0, -4 };
-    playerTransform_.scale_ = { 1, 1, 1 };
-
-    // ƒuƒƒbƒN
-    blockTransform_.position_ = { 0, 0.75f, 0 };
-    blockTransform_.scale_ = { 1.5f, 1.5f, 1.5f };
-
-    // •Ç
+    // å£
     wallTransform_.position_ = { 0, 1, 10 };
     wallTransform_.scale_ = { 20, 2, 1 };
 
-    // ƒJƒƒ‰
-    Camera::SetPosition({ 0, 10, -22 });
+    // ã‚¹ã‚¤ãƒƒãƒ
+    switchTransform_.position_ = { 3, 1.0f, 3 };
+    switchTransform_.scale_ = { 1, 1, 1 };
+
+    // ã‚«ãƒ¡ãƒ©
+    Camera::SetPosition({ 0, 18, -16 });
     Camera::SetTarget({ 0, 0, 0 });
 
-    // ƒAƒjƒ[ƒVƒ‡ƒ“ó‘Ô
-    currentAnimation_ = ANIM_IDLE;
-
-    // ƒuƒƒbƒN‚ğ‚Á‚Ä‚¢‚é‚©
+    // çŠ¶æ…‹åˆæœŸåŒ–
     isHoldingBlock_ = false;
-
-    // EƒL[“ü—Íó‘Ô
     eKeyPrev_ = false;
+    isSwitchOn_ = false;
 }
 
-// ƒAƒjƒ[ƒVƒ‡ƒ“Ø‚è‘Ö‚¦
-void TestScene::ChangeAnimation(ANIMATION_STATE nextAnimation)
-{
-    if (currentAnimation_ == nextAnimation)
-        return;
-
-    // Ä¶ƒtƒŒ[ƒ€‚ÍƒŠƒZƒbƒg‚µ‚È‚¢
-    currentAnimation_ = nextAnimation;
-}
-
-// ƒvƒŒƒCƒ„[ˆÚ“®
+// ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ç§»å‹•
 void TestScene::MovePlayer(float moveX, float moveZ)
 {
-    bool pushed = false;
-    bool moved = false;
+    if (player_ == nullptr || block_ == nullptr)
+        return;
 
-    // -------------------------
-    // X•ûŒü‚ÌˆÚ“®
-    // -------------------------
+    XMFLOAT3 oldPos = player_->GetPlayerPosition();
+    XMFLOAT3 playerPos = oldPos;
+
+    bool pushed = false;
+
+    // Xæ–¹å‘
     if (moveX != 0.0f)
     {
-        float nextX = playerTransform_.position_.x + moveX;
-        float currentZ = playerTransform_.position_.z;
+        float nextX = playerPos.x + moveX;
 
-        // ƒvƒŒƒCƒ„[‚ª•Ç‚É‚Ô‚Â‚©‚ç‚È‚¢‚©Šm”F
-        if (!IsWallCollision(nextX, currentZ, PLAYER_SIZE))
+        if (!IsWallCollision(nextX, playerPos.z, PLAYER_SIZE))
         {
-            // ƒuƒƒbƒN‚Æ‚ÌÕ“Ë”»’è
-            bool hitBlock = false;
+            XMFLOAT3 blockPos = block_->GetPosition();
 
-            if (!isHoldingBlock_ &&
-                std::fabs(nextX - blockTransform_.position_.x)
-                < PLAYER_SIZE + BLOCK_SIZE &&
-                std::fabs(currentZ - blockTransform_.position_.z)
-                < PLAYER_SIZE + BLOCK_SIZE)
-            {
-                hitBlock = true;
-            }
+            bool hitBlock =
+                !isHoldingBlock_ &&
+                std::fabs(nextX - blockPos.x) < PLAYER_SIZE + BLOCK_SIZE &&
+                std::fabs(playerPos.z - blockPos.z) < PLAYER_SIZE + BLOCK_SIZE;
 
             if (hitBlock)
             {
-                float blockNextX =
-                    blockTransform_.position_.x + moveX;
+                float blockNextX = blockPos.x + moveX;
 
-                // ƒuƒƒbƒN‚ª•Ç‚É‚Ô‚Â‚©‚ç‚È‚¢‚©Šm”F
-                if (!IsWallCollision(
-                    blockNextX,
-                    blockTransform_.position_.z,
-                    BLOCK_SIZE))
+                if (!IsWallCollision(blockNextX, blockPos.z, BLOCK_SIZE))
                 {
-                    // ƒuƒƒbƒN‚ğ‰Ÿ‚·
-                    blockTransform_.position_.x = blockNextX;
+                    block_->SetPosition(
+                        blockNextX,
+                        blockPos.y,
+                        blockPos.z
+                    );
 
-                    // ƒvƒŒƒCƒ„[‚àˆÚ“®
-                    playerTransform_.position_.x = nextX;
-
+                    playerPos.x = nextX;
                     pushed = true;
-                    moved = true;
                 }
             }
             else
             {
-                // ’ÊíˆÚ“®
-                playerTransform_.position_.x = nextX;
-                moved = true;
+                playerPos.x = nextX;
             }
         }
     }
 
-    // -------------------------
-    // Z•ûŒü‚ÌˆÚ“®
-    // -------------------------
+    // Zæ–¹å‘
     if (moveZ != 0.0f)
     {
-        float nextZ = playerTransform_.position_.z + moveZ;
-        float currentX = playerTransform_.position_.x;
+        XMFLOAT3 blockPos = block_->GetPosition();
 
-        // ƒvƒŒƒCƒ„[‚ª•Ç‚É‚Ô‚Â‚©‚ç‚È‚¢‚©Šm”F
-        if (!IsWallCollision(currentX, nextZ, PLAYER_SIZE))
+        float nextZ = playerPos.z + moveZ;
+
+        if (!IsWallCollision(playerPos.x, nextZ, PLAYER_SIZE))
         {
-            // ƒuƒƒbƒN‚Æ‚ÌÕ“Ë”»’è
-            bool hitBlock = false;
-
-            if (!isHoldingBlock_ &&
-                std::fabs(currentX - blockTransform_.position_.x)
-                < PLAYER_SIZE + BLOCK_SIZE &&
-                std::fabs(nextZ - blockTransform_.position_.z)
-                < PLAYER_SIZE + BLOCK_SIZE)
-            {
-                hitBlock = true;
-            }
+            bool hitBlock =
+                !isHoldingBlock_ &&
+                std::fabs(playerPos.x - blockPos.x) < PLAYER_SIZE + BLOCK_SIZE &&
+                std::fabs(nextZ - blockPos.z) < PLAYER_SIZE + BLOCK_SIZE;
 
             if (hitBlock)
             {
-                float blockNextZ =
-                    blockTransform_.position_.z + moveZ;
+                float blockNextZ = blockPos.z + moveZ;
 
-                // ƒuƒƒbƒN‚ª•Ç‚É‚Ô‚Â‚©‚ç‚È‚¢‚©Šm”F
-                if (!IsWallCollision(
-                    blockTransform_.position_.x,
-                    blockNextZ,
-                    BLOCK_SIZE))
+                if (!IsWallCollision(blockPos.x, blockNextZ, BLOCK_SIZE))
                 {
-                    // ƒuƒƒbƒN‚ğ‰Ÿ‚·
-                    blockTransform_.position_.z = blockNextZ;
+                    block_->SetPosition(
+                        blockPos.x,
+                        blockPos.y,
+                        blockNextZ
+                    );
 
-                    // ƒvƒŒƒCƒ„[‚àˆÚ“®
-                    playerTransform_.position_.z = nextZ;
-
+                    playerPos.z = nextZ;
                     pushed = true;
-                    moved = true;
                 }
             }
             else
             {
-                // ’ÊíˆÚ“®
-                playerTransform_.position_.z = nextZ;
-                moved = true;
+                playerPos.z = nextZ;
             }
         }
     }
 
-    // -------------------------
-    // ƒAƒjƒ[ƒVƒ‡ƒ“Ø‚è‘Ö‚¦
-    // -------------------------
-    if (pushed)
+    // ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ç§»å‹•é‡ã‚’åæ˜ 
+    player_->SetMove(
+        playerPos.x - oldPos.x,
+        playerPos.z - oldPos.z,
+        pushed
+    );
+}
+
+// ã‚¹ã‚¤ãƒƒãƒåˆ¤å®š
+void TestScene::CheckSwitch()
+{
+    if (block_ == nullptr)
+        return;
+
+    if (isSwitchOn_ || isHoldingBlock_)
+        return;
+
+    XMFLOAT3 blockPos = block_->GetPosition();
+
+    float distanceX =
+        std::fabs(blockPos.x - switchTransform_.position_.x);
+
+    float distanceZ =
+        std::fabs(blockPos.z - switchTransform_.position_.z);
+
+    if (distanceX < 1.0f && distanceZ < 1.0f)
     {
-        ChangeAnimation(ANIM_PUSH);
-    }
-    else if (moved)
-    {
-        ChangeAnimation(ANIM_WALK);
-    }
-    else
-    {
-        ChangeAnimation(ANIM_IDLE);
+        isSwitchOn_ = true;
+
+        // ã‚¹ã‚¤ãƒƒãƒã‚’å°‘ã—ä¸‹ã’ã‚‹
+        switchTransform_.position_.y = 0.7f;
     }
 }
 
-// XV
+// æ›´æ–°
 void TestScene::Update()
 {
-    // -------------------------
-    // ƒuƒƒbƒN‚ğ‚ÂE‰º‚ë‚·
-    // -------------------------
+    if (player_ == nullptr || block_ == nullptr)
+        return;
+
+    // ãƒ–ãƒ­ãƒƒã‚¯ã‚’æŒã¤ãƒ»ä¸‹ã‚ã™
     bool eKey = Input::IsKey(DIK_E);
 
-    // EƒL[‚ğ‰Ÿ‚µ‚½uŠÔ‚¾‚¯ˆ—
     if (eKey && !eKeyPrev_)
     {
+        XMFLOAT3 playerPos = player_->GetPlayerPosition();
+        XMFLOAT3 blockPos = block_->GetPosition();
+
         if (isHoldingBlock_)
         {
-            // ƒuƒƒbƒN‚ğ‰º‚ë‚·
-            isHoldingBlock_ = false;
-
-            // ƒvƒŒƒCƒ„[‚ÌŒü‚«‚ğƒ‰ƒWƒAƒ“‚É•ÏŠ·
+            // ãƒ–ãƒ­ãƒƒã‚¯ã‚’ä¸‹ã‚ã™
             float angle =
-                playerTransform_.rotate_.y *
-                3.14159265f / 180.0f;
+                player_->GetRotationY() * PI / 180.0f;
 
-            // ƒvƒŒƒCƒ„[‚Ì‘O•û‚ÉƒuƒƒbƒN‚ğ‰º‚ë‚·
             float dropX =
-                playerTransform_.position_.x +
-                std::sin(angle) * 1.3f;
+                playerPos.x + std::sin(angle) * 1.3f;
 
             float dropZ =
-                playerTransform_.position_.z +
-                std::cos(angle) * 1.3f;
+                playerPos.z + std::cos(angle) * 1.3f;
 
-            // •Ç‚ÌŠO‚Éo‚È‚¢‚æ‚¤‚É‚·‚é
             if (dropX < -ROOM_LIMIT + BLOCK_SIZE)
                 dropX = -ROOM_LIMIT + BLOCK_SIZE;
 
@@ -271,43 +225,34 @@ void TestScene::Update()
             if (dropZ > ROOM_LIMIT - BLOCK_SIZE)
                 dropZ = ROOM_LIMIT - BLOCK_SIZE;
 
-            blockTransform_.position_.x = dropX;
-            blockTransform_.position_.y = 0.75f;
-            blockTransform_.position_.z = dropZ;
+            block_->SetPosition(dropX, 0.75f, dropZ);
+
+            isHoldingBlock_ = false;
+            block_->SetHolding(false);
         }
         else
         {
-            // ƒvƒŒƒCƒ„[‚ÆƒuƒƒbƒN‚Ì‹——£
+            // ãƒ–ãƒ­ãƒƒã‚¯ã¨ã®è·é›¢ã‚’ç¢ºèª
             float distanceX =
-                std::fabs(
-                    playerTransform_.position_.x -
-                    blockTransform_.position_.x
-                );
+                std::fabs(playerPos.x - blockPos.x);
 
             float distanceZ =
-                std::fabs(
-                    playerTransform_.position_.z -
-                    blockTransform_.position_.z
-                );
+                std::fabs(playerPos.z - blockPos.z);
 
-            // ƒuƒƒbƒN‚ª‹ß‚¯‚ê‚Î‚¿ã‚°‚é
             if (distanceX < 1.5f && distanceZ < 1.5f)
             {
                 isHoldingBlock_ = true;
+                block_->SetHolding(true);
             }
         }
     }
 
-    // ‘O‰ñ‚ÌEƒL[“ü—Í‚ğ•Û‘¶
     eKeyPrev_ = eKey;
 
-    // -------------------------
-    // ƒvƒŒƒCƒ„[ˆÚ“®
-    // -------------------------
+    // ãƒ—ãƒ¬ã‚¤ãƒ¤ãƒ¼ç§»å‹•
     float moveX = 0.0f;
     float moveZ = 0.0f;
 
-    // ƒL[“ü—Í
     if (Input::IsKey(DIK_W))
         moveZ += moveSpeed_;
 
@@ -320,100 +265,76 @@ void TestScene::Update()
     if (Input::IsKey(DIK_D))
         moveX += moveSpeed_;
 
-    // ˆÚ“®•ûŒü‚ÉƒLƒƒƒ‰ƒNƒ^[‚ğŒü‚¯‚é
-    if (moveX != 0.0f || moveZ != 0.0f)
-    {
-        float angle = std::atan2(moveX, moveZ);
-
-        playerTransform_.rotate_.y =
-            angle * 180.0f / 3.14159265f;
-    }
-
-    // ˆÚ“®ˆ—
     MovePlayer(moveX, moveZ);
 
-    // -------------------------
-    // ‚Á‚Ä‚¢‚éƒuƒƒbƒN‚ÌˆÊ’uXV
-    // -------------------------
+    // æŒã£ã¦ã„ã‚‹ãƒ–ãƒ­ãƒƒã‚¯ã®ä½ç½®æ›´æ–°
     if (isHoldingBlock_)
     {
-        // ƒvƒŒƒCƒ„[‚Ì^ã‚ÉƒuƒƒbƒN‚ğ”z’u
-        blockTransform_.position_.x =
-            playerTransform_.position_.x;
+        XMFLOAT3 playerPos = player_->GetPlayerPosition();
 
-        blockTransform_.position_.y = 4.8f;
+        float angle =
+            player_->GetRotationY() * PI / 180.0f;
 
-        blockTransform_.position_.z =
-            playerTransform_.position_.z;
+        float holdX =
+            playerPos.x + std::sin(angle) * 1.2f;
+
+        float holdZ =
+            playerPos.z + std::cos(angle) * 1.2f;
+
+        block_->SetPosition(
+            holdX,
+            1.5f,
+            holdZ
+        );
     }
+
+    // ã‚¹ã‚¤ãƒƒãƒåˆ¤å®š
+    CheckSwitch();
 }
 
-// •`‰æ
+// æç”»
 void TestScene::Draw()
 {
-    // -------------------------
-    // °
-    // -------------------------
+    // åºŠ
     if (floorHandle_ >= 0)
     {
         Model::SetTransform(floorHandle_, floorTransform_);
         Model::Draw(floorHandle_);
     }
 
-    // -------------------------
-    // ƒuƒƒbƒN
-    // -------------------------
-    if (blockHandle_ >= 0)
+    // å£
+    if (wallHandle_ >= 0)
     {
-        Model::SetTransform(blockHandle_, blockTransform_);
-        Model::Draw(blockHandle_);
+        Model::SetTransform(wallHandle_, wallTransform_);
+        Model::Draw(wallHandle_);
     }
 
-    // -------------------------
-    // ƒLƒƒƒ‰ƒNƒ^[
-    // -------------------------
-    int characterHandle = idleHandle_;
-
-    switch (currentAnimation_)
+    // ã‚¹ã‚¤ãƒƒãƒ
+    if (switchHandle_ >= 0)
     {
-    case ANIM_IDLE:
-        characterHandle = idleHandle_;
-        break;
-
-    case ANIM_WALK:
-        characterHandle = walkingHandle_;
-        break;
-
-    case ANIM_PUSH:
-        characterHandle = pushHandle_;
-        break;
-    }
-
-    if (characterHandle >= 0)
-    {
-        Model::SetTransform(characterHandle, playerTransform_);
-        Model::Draw(characterHandle);
+        Model::SetTransform(switchHandle_, switchTransform_);
+        Model::Draw(switchHandle_);
     }
 }
 
-// ‰ğ•ú
+// è§£æ”¾
 void TestScene::Release()
 {
     if (floorHandle_ >= 0)
+    {
         Model::Release(floorHandle_);
+        floorHandle_ = -1;
+    }
 
     if (wallHandle_ >= 0)
+    {
         Model::Release(wallHandle_);
+        wallHandle_ = -1;
+    }
 
-    if (blockHandle_ >= 0)
-        Model::Release(blockHandle_);
-
-    if (idleHandle_ >= 0)
-        Model::Release(idleHandle_);
-
-    if (walkingHandle_ >= 0)
-        Model::Release(walkingHandle_);
-
-    if (pushHandle_ >= 0)
-        Model::Release(pushHandle_);
+    if (switchHandle_ >= 0)
+    {
+        Model::Release(switchHandle_);
+        switchHandle_ = -1;
+    }
 }
