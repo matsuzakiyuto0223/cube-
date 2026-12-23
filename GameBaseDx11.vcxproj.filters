@@ -99,6 +99,8 @@
     <ClCompile Include="PlayerCube.cpp" />
     <ClCompile Include="Player.cpp" />
     <ClCompile Include="Block.cpp" />
+    <ClCompile Include="Switch.cpp" />
+    <ClCompile Include="ClearScene.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Engine\BoxCollider.h">
@@ -174,6 +176,8 @@
     <ClInclude Include="PlayerCube.h" />
     <ClInclude Include="Player.h" />
     <ClInclude Include="Block.h" />
+    <ClInclude Include="Switch.h" />
+    <ClInclude Include="ClearScene.h" />
   </ItemGroup>
   <ItemGroup>
     <FxCompile Include="Assets\Shader\Simple2D.hlsl">

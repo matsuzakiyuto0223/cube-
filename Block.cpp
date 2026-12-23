@@ -1,5 +1,6 @@
 ﻿
 #include "Block.h"
+
 #include "Engine/Model.h"
 
 Block::Block(GameObject* parent)
@@ -24,6 +25,10 @@ void Block::Update()
 
 void Block::Draw()
 {
+    // 非表示なら描画しない
+    if (!IsVisibled())
+        return;
+
     if (modelHandle_ < 0)
         return;
 
